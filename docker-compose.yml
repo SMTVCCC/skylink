@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  skylink-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: skylink-app
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - JWT_SECRET=${JWT_SECRET:-your-super-secret-jwt-key}
+      - JWT_EXPIRES_IN=7d
+      - DATABASE_PATH=/app/data/cloudrive.db
+      - UPLOADS_DIR=/app/uploads
+      - MAX_FILE_SIZE=104857600
+      - MAX_STORAGE_PER_USER=1073741824
+    volumes:
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+    networks:
+      - skylink-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/api/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) })"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  nginx:
+    image: nginx:alpine
+    container_name: skylink-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./dist:/usr/share/nginx/html:ro
+    depends_on:
+      skylink-app:
+        condition: service_healthy
+    networks:
+      - skylink-network
+
+networks:
+  skylink-network:
+    driver: bridge
+
+volumes:
+  skylink-data:
+    driver: local
+  skylink-uploads:
+    driver: local
